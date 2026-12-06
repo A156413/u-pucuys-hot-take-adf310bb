@@ -1,0 +1,1 @@
+AI coding agents already write better code than the median professional developer, and code review has quietly become humans rubber-stamping diffs they no longer understand.
