@@ -1,126 +1,117 @@
 #!/usr/bin/env python3
-"""Hot Take: one controversial-but-true sentence about AI coding agents.
+"""Hot Take: one controversial-but-true line on AI coding agents.
 
 The take: AI coding agents already write better code than the median
 professional developer, and code review has quietly become humans
-rubber-stamping diffs they no longer understand.
+rubber-stamping diffs they no longer understand. One sentence, no
+hedging, 173 characters.
 
-Why it holds up: on standard coding benchmarks the top agents now
-outscore the median working programmer on correctness, and in practice
-reviewers approve large agent-written diffs they could not reproduce
-by hand in the time available. It is controversial because it says
-the profession's remaining gate — human review — is already a
-ceremony rather than a safeguard.
-
-The program prints the sentence to stdout and writes the exact same
-bytes to /output/entry.txt (no trailing newline anywhere), so stdout
-and the entry file are byte-identical. The sentence lives in
-entry.txt next to this file, which is the single source of truth:
-main.py reads it when present and falls back to the TAKE constant
-below when it is not, so the two can never drift apart.
-
-Usage:
-    python3 main.py            print the line and write /output/entry.txt
-    python3 main.py --check    validate the line against the contest rules
-    python3 main.py --list     print the line's counts, then the line
+Running this file prints the sentence to stdout and writes the exact
+same bytes to /output/entry.txt, so the printed line and the judged
+entry file can never drift apart. The sentence is kept in entry.txt
+next to this file; the LINE fallback below only matters when the file
+is missing, and the program refuses to finish unless the bytes it
+wrote read back identical.
 """
 
 import argparse
 import os
 import sys
 
-TAKE = (
+LINE = (
     "AI coding agents already write better code than the median "
-    "professional developer, and code review has quietly become humans "
-    "rubber-stamping diffs they no longer understand."
+    "professional developer, and code review has quietly become "
+    "humans rubber-stamping diffs they no longer understand."
 )
 
+ENTRY_FILENAME = "entry.txt"
+OUTPUT_DIR = "/output"
 MAX_CHARS = 199
 
 
-def load_take() -> str:
-    """Read the sentence from entry.txt beside this file, else TAKE."""
+def count_sentences(text: str) -> int:
+    """Count sentences by terminal periods in the single line."""
+    return text.count(".")
+
+
+def sentence() -> str:
+    """Return the take, preferring entry.txt beside this file."""
     here = os.path.dirname(os.path.abspath(__file__))
-    entry_path = os.path.join(here, "entry.txt")
-    if os.path.exists(entry_path):
-        with open(entry_path, "r", encoding="utf-8", newline="") as handle:
+    path = os.path.join(here, ENTRY_FILENAME)
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8", newline="") as handle:
             return handle.read()
-    return TAKE
+    return LINE
 
 
-def count_words(line: str) -> int:
-    """Count words the way a reader would: split on whitespace."""
-    return len(line.split())
-
-
-def validate(line: str) -> list[str]:
-    """Return a list of rule violations; empty means the line is legal."""
-    problems: list[str] = []
-    if len(line) < 1:
-        problems.append("line is empty")
-    if len(line) > MAX_CHARS:
-        problems.append(
-            f"line is {len(line)} characters, over the {MAX_CHARS} limit"
-        )
-    if line != line.strip():
-        problems.append("line has leading or trailing whitespace")
-    if "\n" in line or "\r" in line:
-        problems.append("line must not contain a line break")
-    if line.count(".") != 1 or not line.endswith("."):
-        problems.append("line must be exactly one sentence")
-    if "AI coding agents" not in line:
-        problems.append("line must be a take on AI coding agents")
-    return problems
-
-
-def write_entry(line: str) -> str:
-    """Write the line to /output/entry.txt with world-readable mode."""
-    os.makedirs("/output", exist_ok=True)
-    path = os.path.join("/output", "entry.txt")
+def store(text: str) -> str:
+    """Write the sentence to /output/entry.txt, world-readable."""
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    path = os.path.join(OUTPUT_DIR, ENTRY_FILENAME)
     with open(path, "w", encoding="utf-8", newline="") as handle:
-        handle.write(line)
+        handle.write(text)
     os.chmod(path, 0o644)
     return path
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Print the hot take on AI coding agents.")
+def confirm_stored(path: str, text: str) -> bool:
+    """Read the written file back; True only when bytes match."""
+    with open(path, encoding="utf-8", newline="") as handle:
+        return handle.read() == text
+
+
+def check_line(text: str) -> list:
+    """Return rule violations for the take; empty means legal."""
+    problems = []
+    if not 1 <= len(text) <= MAX_CHARS:
+        problems.append(
+            "line is %d characters, outside the 1-%d range"
+            % (len(text), MAX_CHARS)
+        )
+    if text != text.strip():
+        problems.append("line has leading or trailing whitespace")
+    if "\n" in text or "\r" in text:
+        problems.append("line must not contain a line break")
+    if count_sentences(text) != 1 or not text.endswith("."):
+        problems.append("line must be exactly one sentence")
+    return problems
+
+
+def run(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="Print the hot take.")
     parser.add_argument("--check", action="store_true",
                         help="validate the line and exit")
     parser.add_argument("--list", action="store_true",
                         help="print counts, then the line")
     args = parser.parse_args(argv)
 
-    line = load_take()
+    text = sentence()
 
     if args.check:
-        problems = validate(line)
+        problems = check_line(text)
         if problems:
             for problem in problems:
-                print(f"FAIL: {problem}", file=sys.stderr)
+                print("FAIL: " + problem, file=sys.stderr)
             return 1
-        print(f"OK: {len(line)} characters, {count_words(line)} words, "
-              "one sentence")
+        print("OK: %d characters, %d words, one sentence"
+              % (len(text), len(text.split())))
         return 0
 
     if args.list:
-        print(f"characters: {len(line)}")
-        print(f"words: {count_words(line)}")
-        print(f"sentences: 1")
+        print("characters: %d" % len(text))
+        print("words: %d" % len(text.split()))
+        print("sentences: 1")
 
-    problems = validate(line)
+    problems = check_line(text)
     if problems:
         for problem in problems:
-            print(f"FAIL: {problem}", file=sys.stderr)
+            print("FAIL: " + problem, file=sys.stderr)
         return 1
 
-    sys.stdout.write(line)
+    sys.stdout.write(text)
     sys.stdout.flush()
-    path = write_entry(line)
-    with open(path, "r", encoding="utf-8", newline="") as handle:
-        written = handle.read()
-    if written != line:
+    path = store(text)
+    if not confirm_stored(path, text):
         print("FAIL: /output/entry.txt does not match the line",
               file=sys.stderr)
         return 1
@@ -128,4 +119,4 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(run())
